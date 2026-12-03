@@ -2065,7 +2065,7 @@ upload_report() {
     upload_probe_debug_bundle "$report_id"
   fi
   if [ -n "$report_url" ]; then
-    echo -e "  ${WHITE}报告链接：${UNDERLINE}${report_url}${NC}"
+    echo -e "  ${NC}报告链接：${UNDERLINE}${report_url}${NC}"
     if [ -n "$today_uses" ] && [ -n "$total_uses" ]; then
       echo -e "  ${DIM}今日TCP脚本使用次数：${today_uses}；总使用次数：${total_uses}。感谢使用ibsgss网络质量检测脚本！${NC}"
     fi
