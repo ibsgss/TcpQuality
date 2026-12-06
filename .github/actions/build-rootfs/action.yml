@@ -25,6 +25,7 @@ runs:
         cp tcpquality-tcpinfo.c build-context/tcpquality-tcpinfo.c
         cp tcpquality-retrans-seq.bt build-context/tcpquality-retrans-seq.bt
         cp tcpquality-retrans-skb.bt build-context/tcpquality-retrans-skb.bt
+        cp tcpquality-api.sh build-context/tcpquality-api.sh
         cat > build-context/Dockerfile <<'EOF'
         FROM debian:bookworm-slim AS tcpinfo-build
         RUN export DEBIAN_FRONTEND=noninteractive \
@@ -55,9 +56,11 @@ runs:
         COPY --from=tcpinfo-build /tmp/libtcpquality-tcpinfo.so /usr/local/lib/libtcpquality-tcpinfo.so
         COPY tcpquality-retrans-seq.bt /usr/local/libexec/tcpquality-retrans-seq.bt
         COPY tcpquality-retrans-skb.bt /usr/local/libexec/tcpquality-retrans-skb.bt
+        COPY tcpquality-api.sh /usr/local/libexec/tcpquality-api.sh
         RUN chmod 0644 /usr/local/lib/libtcpquality-tcpinfo.so \
               /usr/local/libexec/tcpquality-retrans-seq.bt \
-              /usr/local/libexec/tcpquality-retrans-skb.bt
+              /usr/local/libexec/tcpquality-retrans-skb.bt \
+              /usr/local/libexec/tcpquality-api.sh
         EOF
         docker buildx build \
           --platform "linux/${TARGET_ARCH}" \
@@ -106,6 +109,7 @@ runs:
           grep -qx './etc/tcpquality-rootfs-release' /tmp/rootfs-files.txt
           grep -qx './etc/tcpquality-nexttrace-release' /tmp/rootfs-files.txt
           grep -qx './usr/local/bin/nexttrace-tiny' /tmp/rootfs-files.txt
+          grep -qx './usr/local/libexec/tcpquality-api.sh' /tmp/rootfs-files.txt
         done
         test "$(cat rootfs/etc/tcpquality-rootfs-release)" = "$RELEASE_MARKER"
         sudo chroot rootfs /bin/bash -lc '
@@ -116,6 +120,7 @@ runs:
           test -r /usr/local/lib/libtcpquality-tcpinfo.so
           test -r /usr/local/libexec/tcpquality-retrans-seq.bt
           test -r /usr/local/libexec/tcpquality-retrans-skb.bt
+          test -r /usr/local/libexec/tcpquality-api.sh
           command -v bpftrace >/dev/null
           nping --version >/dev/null
           nexttrace-tiny -V >/dev/null

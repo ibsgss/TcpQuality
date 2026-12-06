@@ -8,7 +8,7 @@
 #   curl -fsSL https://tcpquality.ibsgss.uk/run | env TERM=xterm bash
 #
 # 默认进入临时 Debian rootfs + chroot 后运行 runTcpQuality-core.sh。
-# 使用 --no-rootfs 可直接在宿主环境运行 core，便于调试。
+# 客户端依赖经过签名验证的 rootfs。
 #
 
 set -Eeuo pipefail
@@ -40,7 +40,6 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd || printf '.'
 LOCAL_ROOTFS="$SCRIPT_DIR/runTcpQuality-rootfs.sh"
 LOCAL_CORE="$SCRIPT_DIR/runTcpQuality-core.sh"
 ORIGINAL_ARGS=("$@")
-NO_ROOTFS=0
 KEEP_ROOTFS=0
 ROOTFS_DEBUG=0
 ALLOW_SPEEDTEST_STAGED=0
@@ -55,7 +54,6 @@ usage() {
   bash runTcpQuality.sh [入口选项] [主脚本参数]
 
 入口选项:
-  --no-rootfs          不使用 rootfs，直接在宿主环境运行检测 core
   --rootfs-distro NAME rootfs 类型：debian 或 alpine，默认 debian
   --debug-rootfs       保留临时 rootfs，便于调试
   --allow-speedtest-staged
@@ -74,8 +72,8 @@ trap cleanup EXIT
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --no-rootfs)
-      NO_ROOTFS=1
-      shift
+      echo "[X] --no-rootfs 已停用，请使用经过签名验证的 rootfs" >&2
+      exit 1
       ;;
     --rootfs-distro)
       [ "$#" -ge 2 ] || { echo "[X] --rootfs-distro 缺少参数" >&2; exit 1; }
@@ -99,9 +97,8 @@ while [ "$#" -gt 0 ]; do
       exit 0
       ;;
     -h|--help)
-      CORE_ARGS+=("--help")
-      NO_ROOTFS=1
-      shift
+      usage
+      exit 0
       ;;
     --)
       shift
@@ -120,21 +117,6 @@ case "$ROOTFS_DISTRO" in
   *) echo "[X] --rootfs-distro 只能是 debian 或 alpine" >&2; exit 1 ;;
 esac
 
-run_core_direct() {
-  local core="$LOCAL_CORE"
-  if [ ! -f "$core" ]; then
-    TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/tcpquality-entry.XXXXXX")
-    core="$TEMP_DIR/runTcpQuality-core.sh"
-    curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
-      "$RAW_BASE/runTcpQuality-core.sh" -o "$core"
-    chmod 0755 "$core"
-  fi
-  if [ "${#CORE_ARGS[@]}" -gt 0 ]; then
-    exec bash "$core" "${CORE_ARGS[@]}"
-  fi
-  exec bash "$core"
-}
-
 run_rootfs() {
   local runner="$1"
   shift
@@ -144,13 +126,9 @@ run_rootfs() {
   exec bash "$runner" "$@" --
 }
 
-if [ "$NO_ROOTFS" -eq 1 ] || [ "${TCPQUALITY_INSIDE_ROOTFS:-0}" -eq 1 ]; then
-  run_core_direct
-fi
-
 if [ "$(uname -s)" != Linux ]; then
-  echo "[!] rootfs/chroot 仅支持 Linux，当前系统将直接运行 core" >&2
-  run_core_direct
+  echo "[X] 签名 rootfs 模式仅支持 Linux" >&2
+  exit 1
 fi
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -176,7 +154,7 @@ if [ "$(id -u)" -ne 0 ]; then
       exec bash "$script" "$@"
     ' bash "$TEMP_DIR" "$temp_entry"
   fi
-  echo "[X] 默认 rootfs 模式需要 root 权限；请使用 root 运行，或加 --no-rootfs 直接运行宿主模式" >&2
+  echo "[X] rootfs 模式需要 root 权限，请使用 root 运行" >&2
   exit 1
 fi
 

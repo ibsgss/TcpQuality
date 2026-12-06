@@ -8,6 +8,7 @@ on:
       - .github/workflows/rootfs-ci.yml
       - .github/workflows/rootfs-release.yml
       - tcpquality-tcpinfo.c
+      - tcpquality-api.sh
       - tcpquality-retrans-seq.bt
       - tcpquality-retrans-skb.bt
       - runTcpQuality-rootfs.sh
@@ -30,4 +31,4 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Validate Bash syntax
-        run: bash -n runTcpQuality.sh runTcpQuality-rootfs.sh runTcpQuality-core.sh
+        run: bash -n runTcpQuality.sh runTcpQuality-rootfs.sh runTcpQuality-core.sh tcpquality-api.sh

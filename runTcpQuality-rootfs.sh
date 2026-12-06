@@ -16,14 +16,19 @@ ALLOW_SPEEDTEST=0
 ROOTFS_URL="${TCPQUALITY_ROOTFS_URL:-}"
 ROOTFS_SHA256="${TCPQUALITY_ROOTFS_SHA256:-}"
 DEBIAN_SUITE="${TCPQUALITY_DEBIAN_SUITE:-bookworm}"
-ROOTFS_RELEASE_TAG="${TCPQUALITY_ROOTFS_RELEASE_TAG:-v1beta.latest}"
+ROOTFS_RELEASE_TAG="${TCPQUALITY_ROOTFS_RELEASE_TAG:-v1.00060}"
+# Older beta entry scripts exported the alias also used by main.  Resolve it to
+# beta's signed immutable release, leaving the shared alias untouched.
+if [ "$ROOTFS_RELEASE_TAG" = v1beta.latest ]; then
+  ROOTFS_RELEASE_TAG=v1.00060
+fi
 ROOTFS_SOURCE="${TCPQUALITY_ROOTFS_SOURCE:-}"
 ROOTFS_SOURCE_ORDER="${TCPQUALITY_ROOTFS_SOURCE_ORDER:-github ibsgss}"
 ROOTFS_GITHUB_REPOSITORY="${TCPQUALITY_ROOTFS_GITHUB_REPOSITORY:-ibsgss/TcpQuality}"
 ROOTFS_IBSGSS_BASE="${TCPQUALITY_ROOTFS_IBSGSS_BASE:-https://tcpquality.ibsgss.uk/rootfs/releases}"
 if [ -z "${TCPQUALITY_RAW_BASE:-}" ]; then
   case "$ROOTFS_RELEASE_TAG" in
-    v1beta|v1beta.latest) TCPQUALITY_RAW_BASE="https://raw.githubusercontent.com/ibsgss/TcpQuality/v1beta" ;;
+    v1beta|v1beta.latest|v1.00060) TCPQUALITY_RAW_BASE="https://raw.githubusercontent.com/ibsgss/TcpQuality/v1beta" ;;
     *) TCPQUALITY_RAW_BASE="https://raw.githubusercontent.com/ibsgss/TcpQuality/main" ;;
   esac
 fi
@@ -45,11 +50,8 @@ usage() {
 不带主脚本参数时进入交互式菜单；带参数时直接透传给检测 core。
 
 选项:
-  --distro debian|alpine  rootfs 类型，默认 debian
-  --rootfs DIR            使用已有 rootfs，不下载、不删除
-  --url URL               使用自定义 rootfs tar(.gz/.xz/.zst)
-  --sha256 HEX            校验自定义 rootfs 下载文件
-  环境变量 TCPQUALITY_ROOTFS_SOURCE=github|ibsgss|docker 可强制下载源
+  --distro debian         使用经过签名验证的 Debian rootfs
+  环境变量 TCPQUALITY_ROOTFS_SOURCE=github|ibsgss 可选择下载源
   --output DIR            保存 CSV/调试压缩包，默认宿主机 /tmp
   --keep                  保留本次创建的临时 rootfs，便于调试
   --allow-speedtest       允许北京三段限速测速修改宿主 qdisc/ifb（高风险，默认禁止）
@@ -57,12 +59,10 @@ usage() {
 
 示例:
   sudo ./runTcpQuality-rootfs.sh -- -v4 --intl
-  sudo ./runTcpQuality-rootfs.sh --distro alpine -- -v4 -c 5
   sudo ./runTcpQuality-rootfs.sh --allow-speedtest -- --all
 
 注意:
-  --rootfs 指定的已有 rootfs 会安装依赖并更新 resolv.conf，不是只读使用。
-  Debian 默认按入口优先选择 GitHub Release 或 ibsgss 镜像，校验失败后自动回退。
+  Debian 默认按入口优先选择 GitHub Release 或 ibsgss 镜像；两者均需通过签名验证。
 EOF
 }
 
@@ -215,13 +215,12 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$DISTRO" in
-  debian|alpine) ;;
-  *) die "--distro 只能是 debian 或 alpine" ;;
+  debian) ;;
+  *) die "签名 rootfs 模式目前只支持 Debian" ;;
 esac
-[ -z "$ROOTFS_DIR" ] || [ -z "$ROOTFS_URL" ] ||
-  die "--rootfs 与 --url 不能同时使用"
-[ -z "$ROOTFS_SHA256" ] || [ -n "$ROOTFS_URL" ] ||
-  die "--sha256 只能与 --url 一起使用"
+[ -z "$ROOTFS_DIR" ] && [ -z "$ROOTFS_URL" ] && [ -z "$ROOTFS_SHA256" ] ||
+  die "签名 rootfs 模式不支持 --rootfs、--url 或 --sha256"
+[ "$ROOTFS_SOURCE" != docker ] || die "签名 rootfs 模式不支持 Docker OCI 回退"
 [ -f "$TARGET_SCRIPT" ] || die "找不到 $TARGET_SCRIPT"
 [ -f "$SELF_SCRIPT" ] || die "找不到 $SELF_SCRIPT"
 [ "$(id -u)" -eq 0 ] || die "rootfs/chroot 运行需要 root 权限"
@@ -553,6 +552,38 @@ rootfs_source_base() {
   esac
 }
 
+verify_rootfs_manifest_signature() {
+  local manifest="$1" public_key="$TEMP_ROOT_PARENT/rootfs-signing-public.pem"
+  local payload="$TEMP_ROOT_PARENT/rootfs-manifest.unsigned.json"
+  local signature="$TEMP_ROOT_PARENT/rootfs-manifest.sig" encoded count
+  command -v openssl >/dev/null 2>&1 || {
+    echo "[!] 需要宿主机安装 openssl 以验证 rootfs 签名" >&2
+    return 1
+  }
+  cat > "$public_key" <<'EOF'
+-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA0gr1gJuq5CXl3EH9WjDA
+pef1fwgT/WPJLeO0SN3tryYZUB6mR6jo4PTg7fnKU+SP7SAOtLgja0+yewO2CgL7
+RCxD/BVQK7ASwrqnhwy3JjEBW/rFiw83IF5JTdIdmVjuDEOjTn+Mkv64tPjxzQ8E
+fnuQX8MFirDd3czb304yrtmYJC+7ZDH2uRIK75dNo9zLq5LlMOulYNjxumyOZeuO
+/W1oR0e1xfZLdv2sBJaOAmZEn9zLy6S0vxJj96AVWFDLYRHj1Kof84eIsl55mPwA
+NvM5H3mrpcynGpwOcZx9VBCg9uHl8blnZae6e0outiSsQU5eMia0RMGGl0XSrs1+
+LIUlVZFKeJvkfNxnNCLuvbM0aWkuv8BAv38hBEucks3++nzJmC3SbMBBy2dtVpF1
+OXsqjgBdx1UdyhPlhP4o6wTNC8tcG6VBVbjinsNe47gUAINon0O+ruhQhFFr7FA3
+q6AKQG7nuya+q5XuvJ8RuGipEteUK7ZDGkyTMe4yVzh3AgMBAAE=
+-----END PUBLIC KEY-----
+EOF
+  count=$(grep -c '^  "signature": "[A-Za-z0-9+/=]*",$' "$manifest" || true)
+  [ "$count" = 1 ] || return 1
+  encoded=$(sed -n 's/^  "signature": "\([A-Za-z0-9+/=]*\)",$/\1/p' "$manifest")
+  sed '/^  "signature": "[A-Za-z0-9+/=]*",$/d' "$manifest" > "$payload"
+  printf '%s' "$encoded" | openssl base64 -d -A > "$signature" || return 1
+  openssl dgst -sha256 -verify "$public_key" -signature "$signature" "$payload" >/dev/null 2>&1 || {
+    echo "[!] rootfs 清单签名无效" >&2
+    return 1
+  }
+}
+
 rootfs_asset_available() {
   local url="$1"
   curl -fsSLI --retry 2 --connect-timeout 10 --max-time 45 \
@@ -614,6 +645,7 @@ download_prebuilt_debian_from() {
   manifest_url="$base/rootfs-manifest.json?refresh=$cache_buster"
   curl -fsSL --retry 2 --connect-timeout 10 --max-time 45 \
     "$manifest_url" -o "$manifest" || return 1
+  verify_rootfs_manifest_signature "$manifest" || return 1
   manifest_version=$(parse_rootfs_manifest_version "$manifest") || return 1
   [ -n "$manifest_version" ] || return 1
   asset_base=$(rootfs_source_base "$source" "$manifest_version") || return 1
@@ -696,8 +728,7 @@ download_prebuilt_debian() {
   case "$ROOTFS_SOURCE" in
     "") ;;
     github|ibsgss) order="$ROOTFS_SOURCE" ;;
-    docker) return 1 ;;
-    *) die "TCPQUALITY_ROOTFS_SOURCE 只能是 github、ibsgss 或 docker" ;;
+    *) die "TCPQUALITY_ROOTFS_SOURCE 只能是 github 或 ibsgss" ;;
   esac
   case "$DEBIAN_ARCH" in
     amd64|arm64) ;;
@@ -791,55 +822,7 @@ download_debian_oci() {
 }
 
 build_debian() {
-  if [ -n "$ROOTFS_URL" ]; then
-    local archive="$TEMP_ROOT_PARENT/debian-rootfs.tar" url_path
-    url_path=${ROOTFS_URL%%[\?#]*}
-    case "$url_path" in
-      *.tar.gz|*.tgz) archive="$TEMP_ROOT_PARENT/debian-rootfs.tar.gz" ;;
-      *.tar.xz) archive="$TEMP_ROOT_PARENT/debian-rootfs.tar.xz" ;;
-      *.tar.zst) archive="$TEMP_ROOT_PARENT/debian-rootfs.tar.zst" ;;
-    esac
-    download_extract "$ROOTFS_URL" "$archive" "$ROOTFS_SHA256"
-    return
-  fi
-  if download_prebuilt_debian; then
-    return
-  fi
-  echo "[!] 预构建 rootfs 下载失败，回退官方 Debian OCI" >&2
-  if download_debian_oci; then
-    return
-  fi
-  echo "[!] 官方 Debian OCI rootfs 下载失败，尝试本地构建方式" >&2
-  rm -rf -- "$ROOTFS_DIR"
-  mkdir -p "$ROOTFS_DIR"
-  if command -v debootstrap >/dev/null 2>&1; then
-    echo "[i] 使用 debootstrap 创建 Debian ${DEBIAN_SUITE} rootfs"
-    debootstrap --variant=minbase --arch="$DEBIAN_ARCH" "$DEBIAN_SUITE" "$ROOTFS_DIR" \
-      "https://deb.debian.org/debian" >/dev/null
-    return
-  fi
-  if command -v docker >/dev/null 2>&1; then
-    echo "[i] 未找到 debootstrap，使用 Docker 临时导出 Debian rootfs"
-    DOCKER_IMAGE="debian:${DEBIAN_SUITE}-slim"
-    if ! docker image inspect "$DOCKER_IMAGE" >/dev/null 2>&1; then
-      DOCKER_REMOVE_IMAGE=1
-    fi
-    DOCKER_CID=$(docker create --platform "$DOCKER_PLATFORM" "$DOCKER_IMAGE" /bin/true) ||
-      die "Docker 创建 Debian 容器失败"
-    if ! docker export "$DOCKER_CID" | tar -xf - -C "$ROOTFS_DIR"; then
-      docker rm -f "$DOCKER_CID" >/dev/null 2>&1 || true
-      DOCKER_CID=""
-      die "Docker 导出 Debian rootfs 失败"
-    fi
-    docker rm "$DOCKER_CID" >/dev/null 2>&1 || true
-    DOCKER_CID=""
-    if [ "$DOCKER_REMOVE_IMAGE" -eq 1 ]; then
-      docker image rm "$DOCKER_IMAGE" >/dev/null 2>&1 || true
-      DOCKER_REMOVE_IMAGE=0
-    fi
-    return
-  fi
-  die "创建 Debian rootfs 需要 debootstrap、Docker，或通过 --url 指定 rootfs tar 包"
+  download_prebuilt_debian || die "无法获取通过签名验证的 rootfs，请稍后重试"
 }
 
 canonical_dir() {
@@ -1174,6 +1157,7 @@ prepare_guest_files() {
 mkdir -p "$OUTPUT_DIR" || die "无法创建输出目录: $OUTPUT_DIR"
 OUTPUT_DIR=$(canonical_dir "$OUTPUT_DIR") || die "无法解析输出目录: $OUTPUT_DIR"
 prepare_rootfs
+[ -r "$ROOTFS_DIR/usr/local/libexec/tcpquality-api.sh" ] || die "签名 rootfs 缺少接口组件"
 case "$OUTPUT_DIR/" in
   "$ROOTFS_DIR/"*) die "输出目录不能位于 rootfs 内部: $OUTPUT_DIR" ;;
 esac

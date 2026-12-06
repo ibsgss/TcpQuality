@@ -11,6 +11,7 @@ on:
       - runTcpQuality-rootfs.sh
       - runTcpQuality.sh
       - tcpquality-tcpinfo.c
+      - tcpquality-api.sh
       - tcpquality-retrans-seq.bt
       - tcpquality-retrans-skb.bt
   workflow_dispatch:
@@ -119,6 +120,9 @@ jobs:
 
   release:
     name: Publish GitHub Release
+    # Beta artifacts must be signed offline before publishing.  In particular,
+    # never replace the signed beta alias with an unsigned Actions build.
+    if: github.ref_name == 'main'
     needs: [prepare, build]
     runs-on: ubuntu-24.04
     env:

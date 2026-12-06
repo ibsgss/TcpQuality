@@ -2,6 +2,20 @@
 
 TCP 质量检测脚本，默认检测全国三网运营商节点。[单线程测速排行榜](https://tcpquality.ibsgss.uk/rank)
 
+## Beta 签名 rootfs
+
+`v1beta` 使用签名验证的 Debian rootfs，宿主机需要 Linux、root 权限、`curl`、`tar` 和 `openssl`。客户端先校验清单签名，再校验 rootfs 压缩包的大小和 SHA-256；验证失败时停止，不会回退到未签名环境。`--no-rootfs`、自定义 rootfs 和 Alpine 选项已停用。接口和报告上传组件由 rootfs 提供。
+
+rootfs 签名用于验证下载包的完整性；公开脚本和 rootfs 的使用者仍可自行修改客户端，因此签名不能证明请求一定来自未修改的官方脚本。
+
+维护者发布 beta rootfs 时，Actions 仅构建并保存两个架构的 `.xz` 和 `.gz` 产物，不自动发布。使用保存在 GitHub 以外的私钥，在可信机器上执行：
+
+```bash
+bash make-signed-rootfs-manifest.sh v1.00001 /path/to/artifacts /path/to/private-key
+```
+
+该命令检查私钥是否匹配客户端内置公钥，并生成已签名的 `rootfs-manifest.json`。发布新的不可变版本后，更新 `runTcpQuality-beta.sh` 和 `runTcpQuality-rootfs.sh` 中的 beta 默认版本及旧入口别名的兼容映射。现有 main 客户端也在使用 `v1beta.latest`，因此不要仅为更新 beta 而改动该别名。请安全备份私钥，避免遗失后无法继续发布可被现有客户端验证的版本。
+
 ## 快速运行
 
 国外服务器推荐使用 GitHub Raw：
