@@ -54,7 +54,7 @@ usage() {
   bash runTcpQuality.sh [入口选项] [主脚本参数]
 
 入口选项:
-  --rootfs-distro NAME rootfs 类型：debian 或 alpine，默认 debian
+  --rootfs-distro debian  使用经过签名验证的 Debian rootfs
   --debug-rootfs       保留临时 rootfs，便于调试
   --allow-speedtest-staged
                        允许北京三段限速测速修改宿主 qdisc/ifb
@@ -113,8 +113,8 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$ROOTFS_DISTRO" in
-  debian|alpine) ;;
-  *) echo "[X] --rootfs-distro 只能是 debian 或 alpine" >&2; exit 1 ;;
+  debian) ;;
+  *) echo "[X] 签名 rootfs 模式目前只支持 Debian" >&2; exit 1 ;;
 esac
 
 run_rootfs() {
