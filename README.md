@@ -2,20 +2,6 @@
 
 TCP 质量检测脚本，默认检测全国三网运营商节点。[单线程测速排行榜](https://tcpquality.ibsgss.uk/rank)
 
-## Beta 签名 rootfs
-
-`v1beta` 使用签名验证的 Debian rootfs，宿主机需要 Linux、root 权限、`curl`、`tar` 和 `openssl`。客户端先校验清单签名，再校验 rootfs 压缩包的大小和 SHA-256；验证失败时停止，不会回退到未签名环境。`--no-rootfs`、自定义 rootfs 和 Alpine 选项已停用。接口和报告上传组件由 rootfs 提供。
-
-rootfs 签名用于验证下载包的完整性；公开脚本和 rootfs 的使用者仍可自行修改客户端，因此签名不能证明请求一定来自未修改的官方脚本。
-
-维护者发布 beta rootfs 时，Actions 仅构建并保存两个架构的 `.xz` 和 `.gz` 产物，不自动发布。使用保存在 GitHub 以外的私钥，在可信机器上执行：
-
-```bash
-bash make-signed-rootfs-manifest.sh v1.00001 /path/to/artifacts /path/to/private-key
-```
-
-该命令检查私钥是否匹配客户端内置公钥，并生成已签名的 `rootfs-manifest.json`。发布新的不可变版本后，更新 `runTcpQuality-beta.sh` 和 `runTcpQuality-rootfs.sh` 中的 beta 默认版本及旧入口别名的兼容映射。现有 main 客户端也在使用 `v1beta.latest`，因此不要仅为更新 beta 而改动该别名。请安全备份私钥，避免遗失后无法继续发布可被现有客户端验证的版本。
-
 ## 快速运行
 
 国外服务器推荐使用 GitHub Raw：
@@ -73,6 +59,10 @@ curl -fsSL https://tcpquality.ibsgss.uk/run | env TERM=xterm bash
 普通三网测试会使用同一批节点额外识别 UDP 回程线路，并在终端和在线报告的“UDP回程”中显示 IPv4/IPv6 线路；不探测 UDP 延迟或丢包率。UDP 线路识别会增加测试时间，中间节点不响应时线路可能显示 `Hidden`。
 
 国际节点的每个 iPerf 测试默认最多重试 10 次，主节点和备用节点共用 45 秒尝试预算；连续 5 个端口拒绝连接或网络不可达时提前结束当前节点。可通过 `TCPQUALITY_INTERNATIONAL_IPERF_BUDGET_SECONDS` 设置 1–600 秒。DNS 解析耗时可能额外超出预算；没有 `timeout` 命令时，单次 iPerf 运行可能超过剩余预算。缩短预算可能使较慢或临时繁忙的节点显示失败。
+
+## 许可证
+
+本项目原创代码采用 GPL-3.0-only，详见 [LICENSE](LICENSE)。预构建 rootfs 中的 Debian 软件包、NextTrace/nexttrace-tiny 等第三方组件仍按各自许可证授权；再分发时须遵守其许可条款。
 
 ## Star History
 

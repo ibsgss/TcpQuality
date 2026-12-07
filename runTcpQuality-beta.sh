@@ -7,16 +7,15 @@
 set -Eeuo pipefail
 
 export TCPQUALITY_RAW_BASE="${TCPQUALITY_RAW_BASE:-https://raw.githubusercontent.com/ibsgss/TcpQuality/v1beta}"
-# main currently also consumes v1beta.latest. Pin beta to its own signed release
-# so updating beta does not replace the rootfs used by existing main clients.
-export TCPQUALITY_ROOTFS_RELEASE_TAG="${TCPQUALITY_ROOTFS_RELEASE_TAG:-v1.00060}"
-ENTRY_BASE="${TCPQUALITY_ENTRY_BASE:-https://raw.githubusercontent.com/ibsgss/TcpQuality/v1beta}"
+# Beta rootfs must remain isolated from main's stable v1.latest channel.
+export TCPQUALITY_ROOTFS_RELEASE_TAG="${TCPQUALITY_ROOTFS_RELEASE_TAG:-v1beta.latest}"
+ENTRY_BASE="${TCPQUALITY_ENTRY_BASE:-https://raw.githubusercontent.com/ibsgss/TcpQuality/main}"
 
 case "$ENTRY_BASE" in
   http://*|https://*) ;;
   *)
     echo "[!] TCPQUALITY_ENTRY_BASE 非法，已回退到官方 GitHub 源" >&2
-    ENTRY_BASE="https://raw.githubusercontent.com/ibsgss/TcpQuality/v1beta"
+    ENTRY_BASE="https://raw.githubusercontent.com/ibsgss/TcpQuality/main"
     ;;
 esac
 
